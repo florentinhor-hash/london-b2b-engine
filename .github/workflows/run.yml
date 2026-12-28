@@ -1,0 +1,30 @@
+name: London B2B Hunter
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 8,12,16 * * 1-5'
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run London B2B Hunter
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GMAIL_USER_1: ${{ secrets.GMAIL_USER_1 }}
+          GMAIL_PASS_1: ${{ secrets.GMAIL_PASS_1 }}
+          GMAIL_USER_2: ${{ secrets.GMAIL_USER_2 }}
+          GMAIL_PASS_2: ${{ secrets.GMAIL_PASS_2 }}
+          GMAIL_USER_3: ${{ secrets.GMAIL_USER_3 }}
+          GMAIL_PASS_3: ${{ secrets.GMAIL_PASS_3 }}
+          GMAIL_USER_4: ${{ secrets.GMAIL_USER_4 }}
+          GMAIL_PASS_4: ${{ secrets.GMAIL_PASS_4 }}
+          GMAIL_USER_5: ${{ secrets.GMAIL_USER_5 }}
+          GMAIL_PASS_5: ${{ secrets.GMAIL_PASS_5 }}
+        run: python london_hunter.py
