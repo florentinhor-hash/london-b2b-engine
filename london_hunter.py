@@ -5,6 +5,7 @@ import random
 import smtplib
 import urllib.request
 import urllib.parse
+import json
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
@@ -19,19 +20,23 @@ for i in range(1, 6):
     if u and p:
         ACCOUNTS.append((u, p))
 
-LONDON_AREAS = [
-    "Stratford E15", "Romford RM1", "Dagenham RM10", "Ilford IG1", "Canary Wharf E14",
-    "Croydon CR0", "Clapham SW4", "Islington N1", "Camden NW1", "Ealing W5",
-    "Wembley HA9", "Greenwich SE10", "Barking IG11", "Hackney E8", "Brixton SW2",
-    "Kensington W8", "Wimbledon SW19", "Bromley BR1", "Kingston KT1", "Hounslow TW3",
-    "Enfield EN1", "Lewisham SE13", "Woolwich SE18", "Walthamstow E17", "Tottenham N17",
-    "Harrow HA1", "Uxbridge UB8", "Twickenham TW1", "Sutton SM1", "Bexleyheath DA6"
-]
-
-SECTORS = [
-    ("letting agents estate agents property management", "AGENCY"),
-    ("block management residential property", "AGENCY"),
-    ("hotel pub restaurant hospitality", "HOSPITALITY")
+LONDON_ZONES = [
+    ("Stratford & East London", 51.535, -0.02, 51.565, 0.03),
+    ("Romford & Havering", 51.560, 0.14, 51.595, 0.22),
+    ("Dagenham & Barking", 51.525, 0.07, 51.560, 0.17),
+    ("Ilford & Redbridge", 51.545, 0.05, 51.585, 0.11),
+    ("Canary Wharf & Docklands", 51.490, -0.03, 51.515, 0.01),
+    ("Croydon & South London", 51.360, -0.12, 51.395, -0.07),
+    ("Clapham & Battersea", 51.450, -0.17, 51.475, -0.12),
+    ("Islington & Angel", 51.528, -0.12, 51.555, -0.08),
+    ("Camden & Kings Cross", 51.528, -0.16, 51.550, -0.12),
+    ("Ealing & West London", 51.500, -0.33, 51.525, -0.28),
+    ("Wembley & Brent", 51.545, -0.31, 51.570, -0.26),
+    ("Greenwich & Lewisham", 51.460, -0.02, 51.490, 0.02),
+    ("Hackney & Shoreditch", 51.525, -0.08, 51.555, -0.04),
+    ("Kensington & Chelsea", 51.485, -0.20, 51.508, -0.16),
+    ("Wimbledon & Merton", 51.410, -0.22, 51.435, -0.18),
+    ("Bromley & Chislehurst", 51.395, 0.00, 51.425, 0.05)
 ]
 
 BANNED_WORDS = [
@@ -56,31 +61,40 @@ def fetch_html(url):
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
             "Accept-Language": "en-GB,en;q=0.9"
         })
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             return resp.read().decode("utf-8", errors="ignore")
     except Exception:
         return ""
 
-def search_uk_targets(query):
-    q = urllib.parse.quote_plus(query)
-    ddg_url = "".join(["https", "://", "html.duckduckgo.", "com/html/?q=", q])
-    html = fetch_html(ddg_url)
-    links = re.findall(r'class="result__url" href="([^"]+)"', html)
-    clean_urls = []
-    for l in links:
-        if "uddg=" in l:
-            m = re.search(r'uddg=([^&]+)', l)
-            if m:
-                l = urllib.parse.unquote(m.group(1))
-        if l.startswith("http") and not any(x in l.lower() for x in ["zoopla", "rightmove", "onthemarket", "yelp", "yell", "facebook", "linkedin", "instagram", "trustpilot", "tripadvisor", "gov.uk"]):
-            base = "/".join(l.split("/")[:3])
-            if base not in clean_urls:
-                clean_urls.append(base)
-    return clean_urls[:12]
+def fetch_osm_london(south, west, north, east):
+    overpass_url = "".join(["https", "://", "overpass-api.", "de/api/interpreter"])
+    query = f"""
+    [out:json][timeout:25];
+    (
+      node["office"="estate_agent"]({south},{west},{north},{east});
+      way["office"="estate_agent"]({south},{west},{north},{east});
+      node["office"="property_management"]({south},{west},{north},{east});
+      node["tourism"="hotel"]({south},{west},{north},{east});
+      node["amenity"="pub"]({south},{west},{north},{east});
+      node["amenity"="restaurant"]({south},{west},{north},{east});
+    );
+    out tags 80;
+    """
+    try:
+        data = urllib.parse.urlencode({"data": query}).encode("utf-8")
+        req = urllib.request.Request(overpass_url, data=data, headers={"User-Agent": "LondonRapidTradesB2B/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            parsed = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            return parsed.get("elements", [])
+    except Exception:
+        return []
 
 def extract_emails_from_site(base_url):
+    if not base_url.startswith("http"):
+        base_url = "https://" + base_url
+    base_url = "/".join(base_url.split("/")[:3])
     found = set()
-    for page in ["", "/contact", "/contact-us", "/about", "/landlords"]:
+    for page in ["", "/contact", "/contact-us", "/landlords"]:
         html = fetch_html(base_url + page)
         if not html:
             continue
@@ -95,13 +109,14 @@ def extract_emails_from_site(base_url):
                 found.add(low)
         if found:
             break
-    return list(found)[:2]
+    return list(found)[:1]
 
-def build_email(to_email, area, sector_type):
+def build_email(biz_name, area, sector_type):
+    clean_name = biz_name or "Property & Duty Team"
     if sector_type == "AGENCY":
-        subj = f"24/7 Emergency Plumbing & Electrical Backup for {area} Lettings (£0 Callout)"
+        subj = f"24/7 Emergency Plumbing & Electrical Backup for {clean_name} ({area})"
         body = (
-            "Hello Property Management Team,\n\n"
+            f"Hello {clean_name} Team,\n\n"
             f"We provide rapid 45-60 minute reactive maintenance across {area} and Greater London for letting agents and block managers.\n\n"
             "Key terms for your managed portfolio:\n"
             "- £0 Callout Fee (24/7/365 coverage)\n"
@@ -113,9 +128,9 @@ def build_email(to_email, area, sector_type):
             "Best regards,\nLondon Rapid Trades Dispatch Desk\nGreater London Reactive Maintenance"
         )
     else:
-        subj = f"24/7 Emergency Plumber & Electrician for {area} Venues (45-Min Response)"
+        subj = f"24/7 Emergency Plumber & Electrician for {clean_name} ({area} - 45-Min Response)"
         body = (
-            "Hello General Manager / Duty Team,\n\n"
+            f"Hello {clean_name} Management,\n\n"
             f"When a water leak, blocked drain, or fuseboard trip hits a busy venue in {area}, every hour closed costs revenue.\n\n"
             f"London Rapid Trades provides 24/7 rapid response across {area}:\n"
             "- 45-60 minute emergency arrival (£0 Callout Fee)\n"
@@ -131,32 +146,43 @@ def main():
         send_tg("London B2B Bot: Nu am gasit conturi Gmail in Secrets.")
         return
 
-    chosen_areas = random.sample(LONDON_AREAS, 4)
+    chosen_zones = random.sample(LONDON_ZONES, 3)
     targets = []
     seen_emails = set()
 
-    for area in chosen_areas:
-        sec_query, sec_type = random.choice(SECTORS)
-        sites = search_uk_targets(f"{sec_query} {area} contact email")
-        for s in sites:
-            if any(b in s.lower() for b in BANNED_WORDS):
-                continue
-            ems = extract_emails_from_site(s)
-            for em in ems:
+    for zone_name, s, w, n, e in chosen_zones:
+        elements = fetch_osm_london(s, w, n, e)
+        random.shuffle(elements)
+        for el in elements:
+            tags = el.get("tags", {})
+            biz_name = tags.get("name", "")
+            office = tags.get("office", "")
+            sec_type = "AGENCY" if office in ["estate_agent", "property_management"] else "HOSPITALITY"
+
+            direct_email = (tags.get("email") or tags.get("contact:email") or "").strip().lower()
+            website = (tags.get("website") or tags.get("contact:website") or "").strip()
+
+            found_ems = []
+            if direct_email and "@" in direct_email and not any(b in direct_email for b in BANNED_WORDS):
+                found_ems.append(direct_email)
+            elif website and not any(b in website.lower() for b in BANNED_WORDS):
+                found_ems = extract_emails_from_site(website)
+
+            for em in found_ems:
                 if em not in seen_emails:
                     seen_emails.add(em)
-                    targets.append((em, area, sec_type))
-            if len(targets) >= len(ACCOUNTS) * 25:
+                    targets.append((em, biz_name, zone_name, sec_type))
+
+            if len(targets) >= len(ACCOUNTS) * 15:
                 break
-        if len(targets) >= len(ACCOUNTS) * 25:
+        if len(targets) >= len(ACCOUNTS) * 15:
             break
 
     smtp_host = "".join(["smtp", ".", "gmail.com"])
     sent_count = 0
-    errors = 0
-    for idx, (to_em, area, sec_type) in enumerate(targets):
+    for idx, (to_em, biz_name, area, sec_type) in enumerate(targets):
         user, pwd = ACCOUNTS[idx % len(ACCOUNTS)]
-        subj, body = build_email(to_em, area, sec_type)
+        subj, body = build_email(biz_name, area, sec_type)
         msg = MIMEMultipart()
         msg["From"] = f"London Rapid Trades <{user}>"
         msg["To"] = to_em
@@ -168,13 +194,14 @@ def main():
                 server.login(user, pwd)
                 server.sendmail(user, to_em, msg.as_string())
             sent_count += 1
-            time.sleep(random.uniform(4.0, 8.0))
+            time.sleep(random.uniform(3.0, 6.0))
         except Exception:
-            errors += 1
+            pass
 
+    scanned_names = [z[0] for z in chosen_zones]
     send_tg(
         f"LONDON B2B HUNTER REPORT\n"
-        f"Zone scanate: {', '.join(chosen_areas)}\n"
+        f"Zone scanate: {', '.join(scanned_names)}\n"
         f"Tinte gasite (Agentii & Horeca): {len(targets)}\n"
         f"Oferte trimise cu succes: {sent_count}\n"
         f"Conturi Gmail active: {len(ACCOUNTS)}"
