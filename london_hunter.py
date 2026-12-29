@@ -9,6 +9,7 @@ import json
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+MY_INBOX = "florinh407@gmail.com"
 SITE_URL = "".join(["https", "://", "london-rapid-trades", ".cod-romania.", "workers.dev"])
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TG_CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -21,22 +22,14 @@ for i in range(1, 6):
         ACCOUNTS.append((u, p))
 
 LONDON_ZONES = [
-    ("Stratford & East London", 51.535, -0.02, 51.565, 0.03),
-    ("Romford & Havering", 51.560, 0.14, 51.595, 0.22),
-    ("Dagenham & Barking", 51.525, 0.07, 51.560, 0.17),
-    ("Ilford & Redbridge", 51.545, 0.05, 51.585, 0.11),
-    ("Canary Wharf & Docklands", 51.490, -0.03, 51.515, 0.01),
-    ("Croydon & South London", 51.360, -0.12, 51.395, -0.07),
-    ("Clapham & Battersea", 51.450, -0.17, 51.475, -0.12),
-    ("Islington & Angel", 51.528, -0.12, 51.555, -0.08),
-    ("Camden & Kings Cross", 51.528, -0.16, 51.550, -0.12),
-    ("Ealing & West London", 51.500, -0.33, 51.525, -0.28),
-    ("Wembley & Brent", 51.545, -0.31, 51.570, -0.26),
-    ("Greenwich & Lewisham", 51.460, -0.02, 51.490, 0.02),
-    ("Hackney & Shoreditch", 51.525, -0.08, 51.555, -0.04),
-    ("Kensington & Chelsea", 51.485, -0.20, 51.508, -0.16),
-    ("Wimbledon & Merton", 51.410, -0.22, 51.435, -0.18),
-    ("Bromley & Chislehurst", 51.395, 0.00, 51.425, 0.05)
+    ("Islington & Angel N1", 51.532, -0.115, 51.552, -0.085),
+    ("Enfield & Southgate N14 EN1", 51.625, -0.135, 51.665, -0.055),
+    ("Barnet & Finchley N3 EN5", 51.595, -0.215, 51.655, -0.155),
+    ("Tottenham & Wood Green N17 N22", 51.580, -0.125, 51.615, -0.060),
+    ("Camden & Hampstead NW1 NW3", 51.535, -0.185, 51.565, -0.135),
+    ("Wembley & Harrow HA1 HA9", 51.545, -0.350, 51.590, -0.275),
+    ("Walthamstow & Chingford E17 E4", 51.575, -0.035, 51.635, 0.015),
+    ("Hendon & Golders Green NW4 NW11", 51.565, -0.240, 51.600, -0.185)
 ]
 
 BANNED_WORDS = [
@@ -78,7 +71,7 @@ def fetch_osm_london(south, west, north, east):
       node["amenity"="pub"]({south},{west},{north},{east});
       node["amenity"="restaurant"]({south},{west},{north},{east});
     );
-    out tags 80;
+    out tags 90;
     """
     try:
         data = urllib.parse.urlencode({"data": query}).encode("utf-8")
@@ -117,15 +110,15 @@ def build_email(biz_name, area, sector_type):
         subj = f"24/7 Emergency Plumbing & Electrical Backup for {clean_name} ({area})"
         body = (
             f"Hello {clean_name} Team,\n\n"
-            f"We provide rapid 45-60 minute reactive maintenance across {area} and Greater London for letting agents and block managers.\n\n"
+            f"We provide rapid 45-60 minute reactive maintenance across {area} and North London for letting agents and block managers.\n\n"
             "Key terms for your managed portfolio:\n"
             "- £0 Callout Fee (24/7/365 coverage)\n"
             "- Fixed upfront tariff approved before work starts (£95-£155 standard emergency repair)\n"
-            "- NICEIC / Part P Electrical, EICR Certificates & Emergency Water Leaks\n"
-            "- End-of-Tenancy reactive repairs & deep-clean turnaround\n\n"
+            "- Certified Electrical, EICR Certificates & Emergency Water Leaks\n"
+            "- End-of-Tenancy reactive repairs & turnaround\n\n"
             f"View our live 2026 London tariff grid or dispatch an engineer directly:\n{SITE_URL}\n\n"
-            f"If you would like us on your approved emergency contractor list for {area}, simply reply with your maintenance desk contact.\n\n"
-            "Best regards,\nLondon Rapid Trades Dispatch Desk\nGreater London Reactive Maintenance"
+            f"If you would like us on your approved emergency contractor list for {area}, simply reply to this email.\n\n"
+            "Best regards,\nLondon Rapid Trades Dispatch Desk\nNorth London Reactive Maintenance"
         )
     else:
         subj = f"24/7 Emergency Plumber & Electrician for {clean_name} ({area} - 45-Min Response)"
@@ -186,6 +179,8 @@ def main():
         msg = MIMEMultipart()
         msg["From"] = f"London Rapid Trades <{user}>"
         msg["To"] = to_em
+        if "@" in MY_INBOX:
+            msg["Reply-To"] = MY_INBOX
         msg["Subject"] = subj
         msg.attach(MIMEText(body, "plain", "utf-8"))
 
@@ -200,7 +195,7 @@ def main():
 
     scanned_names = [z[0] for z in chosen_zones]
     send_tg(
-        f"LONDON B2B HUNTER REPORT\n"
+        f"LONDON B2B HUNTER REPORT (NORTH LONDON)\n"
         f"Zone scanate: {', '.join(scanned_names)}\n"
         f"Tinte gasite (Agentii & Horeca): {len(targets)}\n"
         f"Oferte trimise cu succes: {sent_count}\n"
