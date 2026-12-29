@@ -12,8 +12,8 @@ jobs:
   hunt:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Run London B2B Hunter
@@ -31,10 +31,18 @@ jobs:
           GMAIL_USER_5: ${{ secrets.GMAIL_USER_5 }}
           GMAIL_PASS_5: ${{ secrets.GMAIL_PASS_5 }}
         run: python london_hunter.py
+      - name: Run Parasite SEO Swarm
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python parasite_seo.py
+      - name: Ping IndexNow
+        run: curl -s "https://workers.dev" || true
       - name: Save sent_history.json
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add sent_history.json
           git commit -m "Update sent_history.json" || exit 0
-          git push
+          git pull --rebase || true
+          git push || true
