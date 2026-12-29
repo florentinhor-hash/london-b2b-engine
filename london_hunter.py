@@ -13,6 +13,7 @@ MY_INBOX = "florinh407@gmail.com"
 SITE_URL = "".join(["https", "://", "london-rapid-trades", ".cod-romania.", "workers.dev"])
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TG_CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+NL = chr(10)
 
 ACCOUNTS = []
 for i in range(1, 6):
@@ -37,6 +38,22 @@ BANNED_WORDS = [
     "roofing", "carpentry", "trades", "handyman", "noreply", "no-reply", "wix", "sentry",
     "example", "domain", "gov.uk", "ac.uk", "nhs.uk"
 ]
+
+def load_sent_history():
+    try:
+        if os.path.exists("sent_history.json"):
+            with open("sent_history.json", "r", encoding="utf-8") as f:
+                return set(json.load(f))
+    except Exception:
+        pass
+    return set()
+
+def save_sent_history(history_set):
+    try:
+        with open("sent_history.json", "w", encoding="utf-8") as f:
+            json.dump(sorted(list(history_set)), f, indent=2)
+    except Exception:
+        pass
 
 def send_tg(msg):
     if not TG_TOKEN or not TG_CHAT:
@@ -81,7 +98,6 @@ def fetch_osm_london(south, west, north, east):
             return parsed.get("elements", [])
     except Exception:
         return []
-
 def extract_emails_from_site(base_url):
     if not base_url.startswith("http"):
         base_url = "https://" + base_url
@@ -107,41 +123,62 @@ def extract_emails_from_site(base_url):
 def build_email(biz_name, area, sector_type):
     clean_name = biz_name or "Property & Duty Team"
     if sector_type == "AGENCY":
-        subj = f"24/7 Emergency Plumbing & Electrical Backup for {clean_name} ({area})"
-        body = (
-            f"Hello {clean_name} Team,\n\n"
-            f"We provide rapid 45-60 minute reactive maintenance across {area} and North London for letting agents and block managers.\n\n"
-            "Key terms for your managed portfolio:\n"
-            "- £0 Callout Fee (24/7/365 coverage)\n"
-            "- Fixed upfront tariff approved before work starts (£95-£155 standard emergency repair)\n"
-            "- Certified Electrical, EICR Certificates & Emergency Water Leaks\n"
-            "- End-of-Tenancy reactive repairs & turnaround\n\n"
-            f"View our live 2026 London tariff grid or dispatch an engineer directly:\n{SITE_URL}\n\n"
-            f"If you would like us on your approved emergency contractor list for {area}, simply reply to this email.\n\n"
-            "Best regards,\nLondon Rapid Trades Dispatch Desk\nNorth London Reactive Maintenance"
-        )
+        subj = f"Multi-Trade Property Maintenance, Refurbishments & 24/7 Repairs - {clean_name} ({area})"
+        lines = [
+            f"Hello {clean_name} Team,",
+            "",
+            f"We provide a single-point Multi-Trade & Rapid Response service across {area} and North London for letting agents and block managers.",
+            "",
+            "One vetted local engineer handles both planned turnarounds and urgent callouts:",
+            "- Interior Refurbishments & Handyman: Painting, plasterboard, flooring, doors, tiling & flat-pack assembly",
+            "- Certified Electrical & EICR: Sockets, lighting upgrades, consumer units & Landlord Safety Certificates",
+            "- Plumbing & Leaks: Tap/valve replacements, blocked drains, pipe repairs & bathroom fixes",
+            "- End-of-Tenancy Turnaround: Fast all-in-one refresh between tenants (£0 Callout Fee)",
+            "",
+            "View our 2026 North London tariff grid or upload a photo for an instant fixed quote:",
+            SITE_URL,
+            "",
+            f"If you have any upcoming property turnarounds or would like us on your approved contractor list for {area}, simply reply to this email.",
+            "",
+            "Best regards,",
+            "London Rapid Trades Dispatch Desk",
+            "North London Multi-Trade & Maintenance",
+            "",
+            "To opt out of future trade updates, simply reply STOP."
+        ]
     else:
-        subj = f"24/7 Emergency Plumber & Electrician for {clean_name} ({area} - 45-Min Response)"
-        body = (
-            f"Hello {clean_name} Management,\n\n"
-            f"When a water leak, blocked drain, or fuseboard trip hits a busy venue in {area}, every hour closed costs revenue.\n\n"
-            f"London Rapid Trades provides 24/7 rapid response across {area}:\n"
-            "- 45-60 minute emergency arrival (£0 Callout Fee)\n"
-            "- Transparent fixed-rate pricing (£95-£155 day tariff)\n"
-            "- Commercial & kitchen plumbing, power outages, lighting & reactive repairs\n\n"
-            f"Keep our direct dispatch link handy for your duty managers:\n{SITE_URL}\n\n"
-            "Best regards,\nLondon Rapid Trades Dispatch Desk\n24/7 Commercial & Emergency Support"
-        )
-    return subj, body
+        subj = f"Venue Refurbishments, Electrical & Plumbing Support for {clean_name} ({area})"
+        lines = [
+            f"Hello {clean_name} Management,",
+            "",
+            f"Whether you need overnight interior touch-ups or rapid 45-minute emergency repairs in {area}, our North London multi-trade team keeps your venue running without disruption.",
+            "",
+            "Full commercial & hospitality coverage (£0 Callout Fee):",
+            "- Interior Refresh & Repairs: Painting, tiling, carpentry, flooring & general venue maintenance",
+            "- Certified Electrical: Lighting replacements, sockets, fuseboard faults & EICR testing",
+            "- Commercial Plumbing: Kitchen & washroom leaks, blocked drains, taps & water pressure fixes",
+            "",
+            "Keep our direct dispatch & instant photo-quote link handy for your duty managers:",
+            SITE_URL,
+            "",
+            "Best regards,",
+            "London Rapid Trades Dispatch Desk",
+            "North London Commercial & Emergency Support",
+            "",
+            "To opt out of future trade updates, simply reply STOP."
+        ]
+    return subj, NL.join(lines)
 
 def main():
     if not ACCOUNTS:
         send_tg("London B2B Bot: Nu am gasit conturi Gmail in Secrets.")
         return
 
+    history_emails = load_sent_history()
     chosen_zones = random.sample(LONDON_ZONES, 3)
     targets = []
-    seen_emails = set()
+    seen_emails = set(history_emails)
+    max_targets = len(ACCOUNTS) * 15
 
     for zone_name, s, w, n, e in chosen_zones:
         elements = fetch_osm_london(s, w, n, e)
@@ -166,16 +203,18 @@ def main():
                     seen_emails.add(em)
                     targets.append((em, biz_name, zone_name, sec_type))
 
-            if len(targets) >= len(ACCOUNTS) * 15:
+            if len(targets) >= max_targets:
                 break
-        if len(targets) >= len(ACCOUNTS) * 15:
+        if len(targets) >= max_targets:
             break
 
     smtp_host = "".join(["smtp", ".", "gmail.com"])
     sent_count = 0
+
     for idx, (to_em, biz_name, area, sec_type) in enumerate(targets):
         user, pwd = ACCOUNTS[idx % len(ACCOUNTS)]
         subj, body = build_email(biz_name, area, sec_type)
+
         msg = MIMEMultipart()
         msg["From"] = f"London Rapid Trades <{user}>"
         msg["To"] = to_em
@@ -189,18 +228,21 @@ def main():
                 server.login(user, pwd)
                 server.sendmail(user, to_em, msg.as_string())
             sent_count += 1
+            history_emails.add(to_em)
             time.sleep(random.uniform(3.0, 6.0))
         except Exception:
             pass
 
+    save_sent_history(history_emails)
     scanned_names = [z[0] for z in chosen_zones]
-    send_tg(
-        f"LONDON B2B HUNTER REPORT (NORTH LONDON)\n"
-        f"Zone scanate: {', '.join(scanned_names)}\n"
-        f"Tinte gasite (Agentii & Horeca): {len(targets)}\n"
-        f"Oferte trimise cu succes: {sent_count}\n"
-        f"Conturi Gmail active: {len(ACCOUNTS)}"
-    )
+    report_lines = [
+        "LONDON B2B HUNTER REPORT (NORTH LONDON MULTI-TRADE)",
+        f"Zone scanate: {', '.join(scanned_names)}",
+        f"Tinte noi gasite: {len(targets)}",
+        f"Oferte trimise cu succes: {sent_count}",
+        f"Total firme unice in memorie: {len(history_emails)}"
+    ]
+    send_tg(NL.join(report_lines))
 
 if __name__ == "__main__":
     main()
